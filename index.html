@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b5ed7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="VỊ TRÍ GIẤY LỖI SAU SC" />
+  <title>VỊ TRÍ GIẤY LỖI SAU SC</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header">
+      <div class="header-text">
+        <h1>VỊ TRÍ GIẤY LỖI SAU SC</h1>
+        <span class="subtitle">Tính nhanh sau SC • Nhập nhiều dòng</span>
+      </div>
+      <div class="header-right">
+        <span id="lblStatus" class="status-pill">Online</span>
+        <button type="button" id="btnHistory" class="history-btn">Nhật ký (0)</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- Roll Config Card -->
+      <section class="card config-card" aria-label="Thông số cuộn chung">
+        <div class="section-head">
+          <h2>1. Thông số cuộn chung</h2>
+          <button type="button" id="btnFillSample" class="chip-btn">Nạp mẫu test</button>
+        </div>
+
+        <div class="config-grid">
+          <div class="field">
+            <label for="inpMaCuon">Mã cuồn</label>
+            <input id="inpMaCuon" type="number" min="0" step="1" inputmode="numeric" placeholder="VD: 256" autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="inpTongMet">Số mét tổng (m)</label>
+            <input id="inpTongMet" type="text" inputmode="text" placeholder="VD: 40800+500" autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="inpSoLanCat">Số lần cắt</label>
+            <input id="inpSoLanCat" type="number" min="1" max="12" step="1" inputmode="numeric" placeholder="5 hoặc 6" />
+          </div>
+
+          <div class="field">
+            <label for="inpTruHao">Trừ hao đầu cuồn (m)</label>
+            <input id="inpTruHao" type="text" inputmode="decimal" placeholder="Mặc định 0" autocomplete="off" />
+          </div>
+        </div>
+
+        <div id="rollSummaryBar" class="roll-summary-bar">
+          Nhập tổng số mét và số lần cắt để tính.
+        </div>
+
+        <!-- Custom cut lengths -->
+        <details id="customCutsDetails" class="custom-cuts-details">
+          <summary class="custom-cuts-summary">
+            <span>Tùy chỉnh số mét từng lần cắt (nếu khác nhau)</span>
+            <span id="customCutsBadge" class="mini-badge">Mặc định đều</span>
+          </summary>
+
+          <div class="custom-cuts-body">
+            <div class="custom-cuts-toolbar">
+              <span class="hint-text">Ô để trống sẽ lấy theo TB/lần của số mét tổng.</span>
+              <button type="button" id="btnClearCustom" class="chip-btn danger-outline">Xóa tùy chỉnh</button>
+            </div>
+            <div id="customCutsGrid" class="custom-cuts-grid"></div>
+          </div>
+        </details>
+      </section>
+
+      <!-- Multi-row Defect Input Card -->
+      <section class="card batch-card" aria-label="Danh sách nhập vị trí lỗi">
+        <div class="section-head">
+          <div>
+            <h2>2. Nhập vị trí lỗi (nhiều dòng)</h2>
+            <span class="hint-text">Nhập <strong>Số mét đầu cuồn</strong> ở nhiều dòng, nhấn Enter để xuống dòng kế tiếp</span>
+          </div>
+          <div class="batch-head-actions">
+            <button type="button" id="btnAddRow" class="chip-btn primary">+ 1 dòng</button>
+            <button type="button" id="btnAdd3Rows" class="chip-btn">+ 3 dòng</button>
+          </div>
+        </div>
+
+        <div id="rowsContainer" class="rows-container"></div>
+      </section>
+
+      <!-- Batch Actions -->
+      <section class="actions-panel">
+        <button type="button" id="btnSaveAndReset" class="btn btn-save">
+          LƯU VÀO NHẬT KÝ &amp; NHẬP LẠI
+        </button>
+        <button type="button" id="btnCopyBatch" class="btn btn-copy">
+          COPY BÁO CÁO (0)
+        </button>
+      </section>
+    </main>
+  </div>
+
+  <!-- History Modal -->
+  <div id="historyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 id="historyTitle">Nhật ký giấy lỗi</h2>
+          <span id="historyStats" class="subtitle">0 bản ghi</span>
+        </div>
+        <button type="button" id="btnCloseHistory" class="icon-action close">Đóng</button>
+      </div>
+
+      <div class="history-controls">
+        <input id="inpSearchHistory" type="search" placeholder="Tìm theo mã cuồn, ghi chú, lần cắt..." />
+        <div class="history-toolbar">
+          <button type="button" id="btnCopyHistoryText" class="icon-action">Copy báo cáo</button>
+          <button type="button" id="btnClearHistory" class="icon-action danger">Xóa hết</button>
+        </div>
+      </div>
+
+      <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
