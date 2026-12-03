@@ -1,4 +1,4 @@
-const CACHE_NAME = "vi-tri-giay-loi-pwa-v1";
+const CACHE_NAME = "vi-tri-giay-loi-pwa-v2";
 const ASSETS = [
   "./",
   "./index.html",

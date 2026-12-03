@@ -622,6 +622,12 @@ select {
 
 /* Actions panel */
 .actions-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actions-top-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
@@ -652,6 +658,11 @@ select {
   background: #94a3b8;
   box-shadow: none;
   cursor: not-allowed;
+}
+
+.btn-reset {
+  background: #ea580c;
+  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.22);
 }
 
 .btn-copy {

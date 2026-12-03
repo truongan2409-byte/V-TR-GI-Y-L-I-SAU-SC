@@ -67,6 +67,9 @@
             )
           : def.rows;
 
+      const history = Array.isArray(parsed.history) ? parsed.history : [];
+      sortHistoryEntries(history);
+
       return {
         config: {
           maCuon: String(cfg.maCuon ?? ""),
@@ -75,13 +78,51 @@
           truHao: String(cfg.truHao ?? "0"),
           customCuts,
         },
-        clearAfterSave: parsed.clearAfterSave !== false,
         rows,
-        history: Array.isArray(parsed.history) ? parsed.history : [],
+        history,
       };
     } catch {
       return def;
     }
+  }
+
+  function parseRollCode(maCuon) {
+    const s = String(maCuon ?? "").trim();
+    if (!s) return { hasValue: false, isNum: false, num: -Infinity, text: "" };
+    if (/^\d+(\.\d+)?$/.test(s)) {
+      return { hasValue: true, isNum: true, num: Number(s), text: s };
+    }
+    return { hasValue: true, isNum: false, num: -Infinity, text: s };
+  }
+
+  function parseCutNumber(lanCat) {
+    const m = String(lanCat ?? "").match(/\d+/);
+    return m ? parseInt(m[0], 10) : Number.MAX_SAFE_INTEGER;
+  }
+
+  function sortHistoryEntries(list) {
+    list.sort((a, b) => {
+      const ra = parseRollCode(a.maCuon);
+      const rb = parseRollCode(b.maCuon);
+
+      if (ra.hasValue !== rb.hasValue) return ra.hasValue ? -1 : 1;
+
+      if (ra.isNum && rb.isNum) {
+        if (rb.num !== ra.num) return rb.num - ra.num;
+      } else if (ra.text !== rb.text) {
+        return rb.text.localeCompare(ra.text, "vi", { numeric: true });
+      }
+
+      const cutA = parseCutNumber(a.lanCat);
+      const cutB = parseCutNumber(b.lanCat);
+      if (cutA !== cutB) return cutA - cutB;
+
+      const posA = Number(a.viTriLoi ?? 0);
+      const posB = Number(b.viTriLoi ?? 0);
+      if (posA !== posB) return posA - posB;
+
+      return Number(a.createdAtMs ?? 0) - Number(b.createdAtMs ?? 0);
+    });
   }
 
   const state = loadState();
@@ -333,8 +374,9 @@
     btnAdd3Rows: document.getElementById("btnAdd3Rows"),
     rowsContainer: document.getElementById("rowsContainer"),
 
-    btnSaveAndReset: document.getElementById("btnSaveAndReset"),
-    btnCopyBatch: document.getElementById("btnCopyBatch"),
+    btnSaveAll: document.getElementById("btnSaveAll"),
+    btnResetRows: document.getElementById("btnResetRows"),
+    btnCopyLatest: document.getElementById("btnCopyLatest"),
 
     historyModal: document.getElementById("historyModal"),
     historyStats: document.getElementById("historyStats"),
@@ -526,10 +568,9 @@
       if (res.status === "valid") validCount++;
     });
 
-    el.btnSaveAndReset.textContent =
-      validCount > 0
-        ? `LƯU VÀO NHẬT KÝ & NHẬP LẠI (${validCount} dòng)`
-        : "LƯU VÀO NHẬT KÝ & NHẬP LẠI";
+    el.btnSaveAll.textContent =
+      validCount > 0 ? `LƯU VÀO NHẬT KÝ (${validCount} dòng)` : "LƯU VÀO NHẬT KÝ";
+    el.btnSaveAll.disabled = validCount === 0;
   }
 
   function createRowElement(row, index) {
@@ -745,9 +786,42 @@
     }
   }
 
+  function getLatestRollItems() {
+    if (state.history.length === 0) return { maCuon: "", items: [] };
+
+    // Pick the newest saved entry (highest createdAtMs; ties keep top-most sorted roll)
+    let latestItem = state.history[0];
+    let maxMs = Number(latestItem.createdAtMs ?? 0);
+    for (let i = 1; i < state.history.length; i++) {
+      const ms = Number(state.history[i].createdAtMs ?? 0);
+      if (ms > maxMs) {
+        maxMs = ms;
+        latestItem = state.history[i];
+      }
+    }
+
+    const latestCode = String(latestItem.maCuon ?? "").trim();
+    const items = latestCode
+      ? state.history.filter((h) => String(h.maCuon ?? "").trim() === latestCode)
+      : state.history.filter(
+          (h) =>
+            String(h.maCuon ?? "").trim() === "" &&
+            h.createdAt === latestItem.createdAt
+        );
+
+    return { maCuon: latestCode, items };
+  }
+
   function updateHistoryBadge() {
     el.btnHistory.textContent = `Nhật ký (${state.history.length})`;
-    el.btnCopyBatch.textContent = `COPY BÁO CÁO (${state.history.length})`;
+    const { maCuon, items } = getLatestRollItems();
+    if (items.length === 0) {
+      el.btnCopyLatest.textContent = "COPY BÁO CÁO (0)";
+    } else if (maCuon) {
+      el.btnCopyLatest.textContent = `COPY BÁO CÁO (Cuồn ${maCuon} • ${items.length})`;
+    } else {
+      el.btnCopyLatest.textContent = `COPY BÁO CÁO (Mới nhất • ${items.length})`;
+    }
   }
 
   function incrementMaCuon() {
@@ -759,7 +833,7 @@
     return nextCode;
   }
 
-  function saveAndReset() {
+  function saveAllValidRows() {
     const validResults = [];
     let hasError = false;
     state.rows.forEach((row) => {
@@ -768,44 +842,45 @@
       else if (res.status === "error") hasError = true;
     });
 
-    if (validResults.length === 0 && hasError) {
-      showToast("Có dòng chưa hợp lệ, vui lòng kiểm tra lại!", "#b91c1c");
+    if (validResults.length === 0) {
+      showToast(
+        hasError
+          ? "Có dòng chưa hợp lệ, vui lòng kiểm tra lại!"
+          : "Chưa có dữ liệu hợp lệ để lưu!",
+        "#b91c1c"
+      );
       return;
     }
 
-    if (validResults.length > 0) {
-      const timestamp = formatDateTime();
-      for (let i = validResults.length - 1; i >= 0; i--) {
-        const r = validResults[i];
-        state.history.unshift({
-          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          dauCuon: r.dauCuon,
-          tongMet: r.tongMet,
-          soLanCat: r.soLanCat,
-          truHao: r.truHao,
-          avgLength: Number(r.avgLength.toFixed(2)),
-          sauSC: r.sauSC,
-          maCuon: r.maCuon,
-          lanCat: r.lanCat,
-          viTriLoi: Number(r.viTriLoi.toFixed(2)),
-          ghiChu: r.ghiChu,
-          customCutsUsed: r.customCutsUsed,
-          reportText: r.reportText,
-          createdAt: timestamp,
-        });
-      }
+    const nowMs = Date.now();
+    const timestamp = formatDateTime(new Date(nowMs));
+    for (let i = validResults.length - 1; i >= 0; i--) {
+      const r = validResults[i];
+      state.history.unshift({
+        id: `${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+        dauCuon: r.dauCuon,
+        tongMet: r.tongMet,
+        soLanCat: r.soLanCat,
+        truHao: r.truHao,
+        avgLength: Number(r.avgLength.toFixed(2)),
+        sauSC: r.sauSC,
+        maCuon: r.maCuon,
+        lanCat: r.lanCat,
+        viTriLoi: Number(r.viTriLoi.toFixed(2)),
+        ghiChu: r.ghiChu,
+        customCutsUsed: r.customCutsUsed,
+        reportText: r.reportText,
+        createdAt: timestamp,
+        createdAtMs: nowMs,
+      });
+    }
 
-      if (state.history.length > MAX_HISTORY) {
-        state.history.length = MAX_HISTORY;
-      }
+    sortHistoryEntries(state.history);
+    if (state.history.length > MAX_HISTORY) {
+      state.history.length = MAX_HISTORY;
     }
 
     const nextCode = incrementMaCuon();
-    if (validResults.length === 0 && !nextCode) {
-      showToast("Chưa có dữ liệu hợp lệ để lưu!", "#b91c1c");
-      return;
-    }
-
     state.rows = [makeEmptyRow(), makeEmptyRow(), makeEmptyRow()];
     saveState();
     renderRows();
@@ -815,11 +890,29 @@
     if (firstInput) firstInput.focus();
 
     const codeNote = nextCode ? ` • Mã cuồn → ${nextCode}` : "";
-    if (validResults.length > 0) {
-      showToast(`Đã lưu ${validResults.length} dòng & nhập lại${codeNote}`, "#15803d");
-    } else {
-      showToast(`Đã xóa dòng & chuyển cuộn mới${codeNote}`);
+    showToast(`Đã lưu ${validResults.length} dòng vào nhật ký!${codeNote}`, "#15803d");
+  }
+
+  function resetInputRows() {
+    state.rows = [makeEmptyRow(), makeEmptyRow(), makeEmptyRow()];
+    saveState();
+    renderRows();
+    const firstInput = el.rowsContainer.querySelector(".field-dau-cuon input");
+    if (firstInput) firstInput.focus();
+    showToast("Đã xóa trắng các dòng nhập");
+  }
+
+  function copyLatestRollReports() {
+    const { maCuon, items } = getLatestRollItems();
+    if (items.length === 0) {
+      showToast("Nhật ký đang trống, chưa có báo cáo!", "#b91c1c");
+      return;
     }
+    const label = maCuon ? `Cuồn ${maCuon}` : "cuồn mới nhất";
+    copyText(
+      items.map((h) => h.reportText).join("\n"),
+      `Đã copy ${items.length} dòng báo cáo (${label})`
+    );
   }
 
   function copyHistoryReports(list = state.history) {
@@ -1001,8 +1094,9 @@
   el.btnAddRow.addEventListener("click", () => addRows(1, true));
   el.btnAdd3Rows.addEventListener("click", () => addRows(3, true));
 
-  el.btnSaveAndReset.addEventListener("click", saveAndReset);
-  el.btnCopyBatch.addEventListener("click", () => copyHistoryReports(state.history));
+  el.btnSaveAll.addEventListener("click", saveAllValidRows);
+  el.btnResetRows.addEventListener("click", resetInputRows);
+  el.btnCopyLatest.addEventListener("click", copyLatestRollReports);
 
   // History Modal Events
   el.btnHistory.addEventListener("click", () => {
